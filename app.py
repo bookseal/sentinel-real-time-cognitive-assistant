@@ -1,4 +1,5 @@
 import time
+from vad import SpeechMeter
 import gradio as gr
 import numpy as np
 from audio_logic import compute_volume_db
@@ -11,6 +12,8 @@ class SessionState:
     def __init__(self):
         self.alert_until = 0.0
         self.alert_level = ""
+        self.meter = SpeechMeter()
+        self.probability = None
 
 def generate_gauge_html(db, state=None):
     """Return HTML with volume bar + color label."""
@@ -21,6 +24,7 @@ def generate_gauge_html(db, state=None):
     else:
         color, label = "green", "QUIET"
 
+    speech = f"{state.probability:.2f}" if state and state.probability is not None else "—"
     pct = min(max((db - 30) / 70 * 100, 0), 100)
 
     banner = ""
@@ -40,7 +44,7 @@ def generate_gauge_html(db, state=None):
     <div style="padding:16px;">
         {banner}
         <p><strong>Volume:</strong> {db:.1f} dB
-        <span style="color:{color};">{label}</span></p>
+        <span style="color:{color};">{label}</span> · <strong>Speech:</strong> {speech}</p>
         <div style="background:#ddd; border-radius:8px; height:24px;">
             <div style="width:{pct:.1f}%; height:100%; background:{color};
             border-radius:8px; transition:width 0.15s;">
@@ -56,6 +60,7 @@ def process_audio(audio_data, state, sensitivity):
     if audio_data is None:
         return generate_gauge_html(0), state
     sample_rate, audio = audio_data
+    state.probability = state.meter.process(sample_rate, audio)
     db = compute_volume_db(audio) * sensitivity
 
     if db >= ALERT_DB:
@@ -77,6 +82,7 @@ with gr.Blocks(title="Sentinel") as app:
     )
     output = gr.HTML(value=generate_gauge_html(0))
     session_state = gr.State(value=None)
+    audio_input.stop_recording(lambda: (generate_gauge_html(0), None), outputs=[output, session_state])
     audio_input.stream(
         fn=process_audio,
         inputs=[audio_input, session_state, sensitivity],
