@@ -47,3 +47,5 @@ typer==0.24.1
 typing-inspection==0.4.2
 typing_extensions==4.15.0
 uvicorn==0.44.0
+silero-vad-lite==0.4.0
+scipy==1.18.1
